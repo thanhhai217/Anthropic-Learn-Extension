@@ -1,0 +1,12 @@
+{
+  "name": "anthropic-learn-extension",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/backend"
+  ],
+  "scripts": {
+    "dev:backend": "npm --workspace @subtitle/backend run dev",
+    "start:backend": "npm --workspace @subtitle/backend run start"
+  }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Subtitle Controls</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <p class="eyebrow">Vietnamese Subtitles</p>
+      <h1>Playback Controls</h1>
+      <label class="field">
+        <span>Backend URL</span>
+        <input id="backendUrl" type="url" placeholder="http://localhost:8787" />
+      </label>
+      <label class="field">
+        <span>Provider</span>
+        <select id="provider"></select>
+      </label>
+      <label class="check">
+        <input id="enabled" type="checkbox" />
+        <span>Enable Vietnamese overlay</span>
+      </label>
+      <label class="check">
+        <input id="bilingualMode" type="checkbox" />
+        <span>Song ngữ với phụ đề gốc</span>
+      </label>
+      <div class="actions">
+        <button id="saveButton" type="button">Save</button>
+        <button id="refreshButton" type="button" class="secondary">Refresh Translation</button>
+      </div>
+      <p id="status" class="status"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

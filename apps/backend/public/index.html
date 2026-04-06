@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Subtitle Backend Admin</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="panel">
+        <div class="hero">
+          <p class="eyebrow">Subtitle Backend</p>
+          <h1>Provider Control Panel</h1>
+          <p>Manage translation providers, models, and API keys for the Chrome extension.</p>
+        </div>
+
+        <label class="field">
+          <span>Admin Token</span>
+          <input id="adminToken" type="password" placeholder="ADMIN_TOKEN from .env" />
+        </label>
+
+        <div id="providerList" class="provider-list"></div>
+        <p id="status" class="status"></p>
+      </section>
+    </main>
+    <script src="/admin.js"></script>
+  </body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Anthropic Learn Vietnamese Subtitles",
+  "version": "0.1.0",
+  "description": "Overlay Vietnamese subtitles on Skilljar JW Player lessons.",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://anthropic.skilljar.com/*",
+    "https://cdn.jwplayer.com/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://anthropic.skilljar.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Vietnamese Subtitles",
+    "default_popup": "popup.html"
+  }
+}

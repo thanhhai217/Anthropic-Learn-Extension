@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Subtitle Extension Options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card">
+        <h1>Subtitle Backend</h1>
+        <p>Set the backend that handles provider selection, models, and API keys.</p>
+        <label class="field">
+          <span>Backend URL</span>
+          <input id="backendUrl" type="url" placeholder="http://localhost:8787" />
+        </label>
+        <button id="saveButton">Save</button>
+        <p id="status" class="status"></p>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

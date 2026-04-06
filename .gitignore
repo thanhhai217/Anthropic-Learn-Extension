@@ -1,0 +1,6 @@
+node_modules
+.DS_Store
+.env
+apps/backend/.env
+apps/backend/data/*.json
+apps/backend/data/translations
