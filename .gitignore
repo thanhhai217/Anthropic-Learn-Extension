@@ -4,3 +4,5 @@ node_modules
 apps/backend/.env
 apps/backend/data/*.json
 apps/backend/data/translations
+apps/backend/apps/backend/data/*.json
+apps/backend/apps/backend/data/translations
