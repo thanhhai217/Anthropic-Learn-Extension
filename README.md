@@ -14,7 +14,7 @@ Hiện tại giao diện gồm:
 
 ## Cấu trúc
 
-- `apps/backend`: API Express để quản lý provider dịch và xử lý dịch phụ đề
+- `apps/backend`: API Express để đọc provider từ `.env` và xử lý dịch phụ đề
 - `apps/extension`: Chrome extension (Manifest V3) để inject phụ đề và control panel vào trang
 
 ## Cài đặt nhanh
@@ -34,6 +34,12 @@ cp apps/backend/.env.example apps/backend/.env
 Có thể thêm các biến khuyến nghị sau vào `apps/backend/.env`:
 
 ```env
+GEMINI_ENABLED=false
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_API_KEY=
+OPENROUTER_ENABLED=false
+OPENROUTER_MODEL=google/gemini-2.5-flash-preview
+OPENROUTER_API_KEY=
 OPENROUTER_HTTP_REFERER=http://localhost:8787
 OPENROUTER_APP_TITLE=Anthropic Learn Extension
 DEBUG_LOGS=true
@@ -54,8 +60,8 @@ http://localhost:8787
 Sau đó:
 
 - nhập `ADMIN_TOKEN` từ `apps/backend/.env`
-- cấu hình `Gemini` hoặc `OpenRouter`
-- lưu `model`, `apiKey`, và bật provider muốn dùng
+- kiểm tra trạng thái provider đang được load từ `apps/backend/.env`
+- muốn đổi `model`, `apiKey`, hoặc bật/tắt provider thì sửa trực tiếp file `.env`, rồi restart backend
 
 5. Load extension:
 
@@ -108,6 +114,6 @@ Popup của extension vẫn còn, nhưng panel trên page là giao diện chính
 
 ## Ghi chú
 
-- API key của provider được lưu ở backend, không lưu trong extension
+- API key của provider được lưu trong `apps/backend/.env`, không lưu trong extension
 - Domain mục tiêu hiện tại: `https://anthropic.skilljar.com/*`
 - Player đang hỗ trợ: `JW Player`

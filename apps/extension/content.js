@@ -2,6 +2,7 @@ const DEFAULT_BACKEND_URL = "http://localhost:8787";
 const OVERLAY_ID = "vi-subtitle-overlay";
 const CACHE_STORAGE_KEY = "subtitleCache";
 const CONTROL_PANEL_ID = "vi-subtitle-controls";
+const STATUS_STORAGE_KEY = "subtitleJobStatus";
 
 let cues = [];
 let lastVideo = null;
@@ -16,6 +17,30 @@ let currentMountContainer = null;
 
 function logDebug(label, payload) {
   console.log(`[subtitle:content] ${label}`, payload ?? "");
+}
+
+function setControlPanelStatus(message, state = "info") {
+  const statusNode = document.querySelector(`#${CONTROL_PANEL_ID} [data-role="status"]`);
+  if (!statusNode) {
+    return;
+  }
+
+  statusNode.textContent = message;
+  statusNode.dataset.state = state;
+  logDebug("controlPanel:status", { message, state });
+}
+
+async function publishStatus(message, state = "info") {
+  const payload = {
+    message,
+    state,
+    updatedAt: Date.now()
+  };
+
+  setControlPanelStatus(message, state);
+  await chrome.storage.local.set({
+    [STATUS_STORAGE_KEY]: payload
+  });
 }
 
 async function getSettings() {
@@ -471,6 +496,15 @@ async function ensureControlPanel(video) {
         color: #64748b;
         text-align: right;
       }
+      #${CONTROL_PANEL_ID} .vi-subtitle-controls__status[data-state="loading"] {
+        color: #1d4ed8;
+      }
+      #${CONTROL_PANEL_ID} .vi-subtitle-controls__status[data-state="success"] {
+        color: #047857;
+      }
+      #${CONTROL_PANEL_ID} .vi-subtitle-controls__status[data-state="error"] {
+        color: #b91c1c;
+      }
       @media (max-width: 900px) {
         #${CONTROL_PANEL_ID} .vi-subtitle-controls__row {
           flex-wrap: wrap;
@@ -533,12 +567,6 @@ async function ensureControlPanel(video) {
     const bilingualInput = panel.querySelector('[data-role="bilingual"]');
     const saveButton = panel.querySelector('[data-role="save"]');
     const refreshButton = panel.querySelector('[data-role="refresh"]');
-    const statusNode = panel.querySelector('[data-role="status"]');
-
-    const setStatus = (message) => {
-      statusNode.textContent = message;
-      logDebug("controlPanel:status", message);
-    };
 
     const syncForm = async () => {
       const settings = await getSettings();
@@ -546,13 +574,22 @@ async function ensureControlPanel(video) {
       enabledInput.checked = settings.enabled;
       bilingualInput.checked = settings.bilingualMode;
       await populateProviderSelect(providerSelect, settings.backendUrl, settings.provider);
+      const statusData = await chrome.storage.local.get({
+        [STATUS_STORAGE_KEY]: null
+      });
+      if (statusData[STATUS_STORAGE_KEY]?.message) {
+        setControlPanelStatus(
+          statusData[STATUS_STORAGE_KEY].message,
+          statusData[STATUS_STORAGE_KEY].state || "info"
+        );
+      }
     };
 
     backendUrlInput.addEventListener("change", async () => {
       try {
         await populateProviderSelect(providerSelect, backendUrlInput.value.trim().replace(/\/$/, ""), providerSelect.value);
       } catch (error) {
-        setStatus(error.message || "Cannot load providers.");
+        await publishStatus(error.message || "Cannot load providers.", "error");
       }
     });
 
@@ -565,10 +602,9 @@ async function ensureControlPanel(video) {
           bilingualMode: bilingualInput.checked
         };
         await setSettings(payload);
-        const result = await loadTranslations();
-        setStatus(result?.message || "Saved.");
+        await checkExistingTranslation();
       } catch (error) {
-        setStatus(error.message || "Save failed.");
+        await publishStatus(error.message || "Save failed.", "error");
       }
     });
 
@@ -581,11 +617,9 @@ async function ensureControlPanel(video) {
           bilingualMode: bilingualInput.checked
         };
         await setSettings(payload);
-        setStatus("Refreshing translation...");
-        const result = await loadTranslations({ forceRefresh: true });
-        setStatus(result?.message || "Translation refreshed.");
+        await loadTranslations({ forceRefresh: true });
       } catch (error) {
-        setStatus(error.message || "Refresh failed.");
+        await publishStatus(error.message || "Refresh failed.", "error");
       }
     });
 
@@ -690,6 +724,128 @@ function buildLocalCacheKey({ videoId, subtitleUrl, provider }) {
   });
 }
 
+function applyTranslationPayload(payload, video) {
+  cues = payload.cues || [];
+  cueTextMap = new Map(
+    cues.map((cue) => [normalizeCaptionText(cue.text), cue.translatedText || ""])
+  );
+
+  const overlay = ensureOverlay(video);
+  bindSync(video, overlay);
+  const renderedFromCaption = renderFromVisibleCaption(overlay);
+  if (!renderedFromCaption) {
+    renderCurrentCue(video, overlay);
+  }
+}
+
+async function resolveTranslationContext(video) {
+  lastVideo = video;
+  await ensureControlPanel(video);
+  currentSettings = await getSettings();
+  logDebug("translationContext", currentSettings);
+  applyBilingualMode(currentSettings.bilingualMode);
+
+  if (!currentSettings.enabled) {
+    cues = [];
+    if (currentOverlay) {
+      currentOverlay.style.display = "none";
+    }
+    logDebug("translationContext:disabled");
+    await publishStatus("Đã tắt phụ đề tiếng Việt.", "success");
+    return null;
+  }
+
+  const { backendUrl, provider } = currentSettings;
+  const { subtitleUrl, videoId } = await fetchEnglishSubtitleUrl();
+  currentSubtitleUrl = subtitleUrl;
+  currentVideoId = videoId;
+
+  return {
+    backendUrl,
+    provider,
+    subtitleUrl,
+    videoId,
+    localCacheKey: buildLocalCacheKey({ videoId, subtitleUrl, provider })
+  };
+}
+
+async function checkExistingTranslation() {
+  try {
+    const video = lastVideo || (await waitForVideo());
+    if (!video) {
+      logDebug("checkExistingTranslation:no-video");
+      await publishStatus("Không tìm thấy video trên trang này.", "error");
+      return;
+    }
+
+    await publishStatus("Đang kiểm tra bản dịch đã có...", "loading");
+    const context = await resolveTranslationContext(video);
+    if (!context) {
+      return { ok: true, message: "Vietnamese overlay disabled." };
+    }
+
+    const { backendUrl, provider, subtitleUrl, videoId, localCacheKey } = context;
+    const localCached = await readLocalCacheEntry(localCacheKey);
+    if (localCached?.cues?.length) {
+      applyTranslationPayload(localCached, video);
+      await publishStatus("Đã có bản dịch cục bộ, đang dùng lại.", "success");
+      return { ok: true, message: "Loaded translation from local cache." };
+    }
+
+    const backendResponse = await chrome.runtime.sendMessage({
+      type: "backend-fetch",
+      url: `${backendUrl}/api/translate/subtitles/status`,
+      options: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          videoId,
+          subtitleUrl,
+          sourceLang: "en",
+          targetLang: "vi",
+          provider: provider || undefined
+        })
+      }
+    });
+
+    if (!backendResponse?.ok) {
+      throw new Error(backendResponse?.error || "Failed to reach backend.");
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(backendResponse.text || "{}");
+    } catch (_error) {
+      throw new Error("Backend returned invalid JSON.");
+    }
+
+    if (backendResponse.status < 200 || backendResponse.status >= 300) {
+      const detail = payload?.error ? ` - ${payload.error}` : "";
+      throw new Error(`Backend error: ${backendResponse.status}${detail}`);
+    }
+
+    if (payload?.exists && payload?.payload?.cues?.length) {
+      applyTranslationPayload(payload.payload, video);
+      await writeLocalCacheEntry(localCacheKey, payload.payload);
+      await publishStatus("Đã có file phụ đề đã dịch, đang dùng lại.", "success");
+      return { ok: true, message: "Loaded translation from backend cache." };
+    }
+
+    if (currentOverlay) {
+      currentOverlay.style.display = "none";
+    }
+    cues = [];
+    cueTextMap = new Map();
+    await publishStatus("Chưa có file phụ đề đã dịch. Bấm Refresh để bắt đầu dịch.", "info");
+    return { ok: true, message: "No translated subtitle file found yet." };
+  } catch (error) {
+    await publishStatus(error.message || "Failed to inspect translation cache.", "error");
+    throw error;
+  }
+}
+
 function bindSync(video, overlay) {
   if (syncTimer) {
     clearInterval(syncTimer);
@@ -729,106 +885,99 @@ function bindSync(video, overlay) {
 }
 
 async function loadTranslations({ forceRefresh = false } = {}) {
-  const video = lastVideo || (await waitForVideo());
-  if (!video) {
-    logDebug("loadTranslations:no-video");
-    return;
-  }
-
-  lastVideo = video;
-  await ensureControlPanel(video);
-  currentSettings = await getSettings();
-  logDebug("loadTranslations:start", { forceRefresh, currentSettings });
-  applyBilingualMode(currentSettings.bilingualMode);
-
-  if (!currentSettings.enabled) {
-    cues = [];
-    if (currentOverlay) {
-      currentOverlay.style.display = "none";
-    }
-    logDebug("loadTranslations:disabled");
-    return { ok: true, message: "Vietnamese overlay disabled." };
-  }
-
-  const { backendUrl, provider } = currentSettings;
-  const { subtitleUrl, videoId } = await fetchEnglishSubtitleUrl();
-  currentSubtitleUrl = subtitleUrl;
-  currentVideoId = videoId;
-
-  const localCacheKey = buildLocalCacheKey({ videoId, subtitleUrl, provider });
-  logDebug("loadTranslations:cacheKey", localCacheKey);
-  if (!forceRefresh) {
-    const cached = await readLocalCacheEntry(localCacheKey);
-    if (cached?.cues?.length) {
-      cues = cached.cues;
-      const overlay = ensureOverlay(video);
-      bindSync(video, overlay);
-      renderCurrentCue(video, overlay);
-      logDebug("loadTranslations:local-cache-hit", {
-        cues: cues.length
-      });
-      return { ok: true, message: "Loaded translation from local cache." };
-    }
-  }
-
-  const backendResponse = await chrome.runtime.sendMessage({
-    type: "backend-fetch",
-    url: `${backendUrl}/api/translate/subtitles`,
-    options: {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        videoId,
-        subtitleUrl,
-        sourceLang: "en",
-        targetLang: "vi",
-        provider: provider || undefined,
-        forceRefresh
-      })
-    }
-  });
-
-  if (!backendResponse?.ok) {
-    throw new Error(backendResponse?.error || "Failed to reach backend.");
-  }
-
-  let payload;
   try {
-    payload = JSON.parse(backendResponse.text || "{}");
-  } catch (_error) {
-    throw new Error("Backend returned invalid JSON.");
-  }
+    const video = lastVideo || (await waitForVideo());
+    if (!video) {
+      logDebug("loadTranslations:no-video");
+      await publishStatus("Không tìm thấy video trên trang này.", "error");
+      return;
+    }
 
-  if (backendResponse.status < 200 || backendResponse.status >= 300) {
-    const detail = payload?.error ? ` - ${payload.error}` : "";
-    throw new Error(`Backend error: ${backendResponse.status}${detail}`);
-  }
+    const context = await resolveTranslationContext(video);
+    logDebug("loadTranslations:start", { forceRefresh, currentSettings });
+    if (!context) {
+      return { ok: true, message: "Vietnamese overlay disabled." };
+    }
 
-  cues = payload.cues || [];
-  cueTextMap = new Map(
-    cues.map((cue) => [normalizeCaptionText(cue.text), cue.translatedText || ""])
-  );
-  logDebug("loadTranslations:backend-success", {
-    status: backendResponse.status,
-    cues: cues.length,
-    provider: payload.provider,
-    model: payload.model,
-    cached: payload.cached
-  });
-  await writeLocalCacheEntry(localCacheKey, payload);
+    await publishStatus(
+      forceRefresh ? "Đang làm mới bản dịch..." : "Đang tải phụ đề để dịch...",
+      "loading"
+    );
 
-  const overlay = ensureOverlay(video);
-  bindSync(video, overlay);
-  const renderedFromCaption = renderFromVisibleCaption(overlay);
-  if (!renderedFromCaption) {
-    renderCurrentCue(video, overlay);
+    const { backendUrl, provider, subtitleUrl, videoId, localCacheKey } = context;
+    logDebug("loadTranslations:cacheKey", localCacheKey);
+    if (!forceRefresh) {
+      await publishStatus("Đang kiểm tra bản dịch đã lưu...", "loading");
+      const cached = await readLocalCacheEntry(localCacheKey);
+      if (cached?.cues?.length) {
+        applyTranslationPayload(cached, video);
+        logDebug("loadTranslations:local-cache-hit", {
+          cues: cues.length
+        });
+        await publishStatus("Đã tải bản dịch từ bộ nhớ cục bộ.", "success");
+        return { ok: true, message: "Loaded translation from local cache." };
+      }
+    }
+
+    await publishStatus("Đang gửi subtitle tới backend để dịch...", "loading");
+    const backendResponse = await chrome.runtime.sendMessage({
+      type: "backend-fetch",
+      url: `${backendUrl}/api/translate/subtitles`,
+      options: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          videoId,
+          subtitleUrl,
+          sourceLang: "en",
+          targetLang: "vi",
+          provider: provider || undefined,
+          forceRefresh
+        })
+      }
+    });
+
+    if (!backendResponse?.ok) {
+      throw new Error(backendResponse?.error || "Failed to reach backend.");
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(backendResponse.text || "{}");
+    } catch (_error) {
+      throw new Error("Backend returned invalid JSON.");
+    }
+
+    if (backendResponse.status < 200 || backendResponse.status >= 300) {
+      const detail = payload?.error ? ` - ${payload.error}` : "";
+      throw new Error(`Backend error: ${backendResponse.status}${detail}`);
+    }
+
+    logDebug("loadTranslations:backend-success", {
+      status: backendResponse.status,
+      cues: payload.cues?.length || 0,
+      provider: payload.provider,
+      model: payload.model,
+      cached: payload.cached
+    });
+    await writeLocalCacheEntry(localCacheKey, payload);
+    applyTranslationPayload(payload, video);
+
+    const successMessage = payload.cached
+      ? "Đã tải bản dịch từ cache backend."
+      : "Đã dịch xong subtitle.";
+    await publishStatus(successMessage, "success");
+
+    return {
+      ok: true,
+      message: payload.cached ? "Loaded translation from backend cache." : "Translation completed."
+    };
+  } catch (error) {
+    await publishStatus(error.message || "Translation failed.", "error");
+    throw error;
   }
-  return {
-    ok: true,
-    message: payload.cached ? "Loaded translation from backend cache." : "Translation completed."
-  };
 }
 
 async function bootstrap() {
@@ -838,7 +987,7 @@ async function bootstrap() {
     if (video) {
       await ensureControlPanel(video);
     }
-    await loadTranslations();
+    await checkExistingTranslation();
   } catch (error) {
     console.error("[vi-subtitle-overlay]", error);
   }
@@ -847,23 +996,19 @@ async function bootstrap() {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   logDebug("runtimeMessage", message);
   if (message?.type === "subtitle-settings-updated") {
-    loadTranslations()
-      .then((result) => sendResponse(result || { ok: true }))
-      .catch((error) => {
-        console.error(error);
-        sendResponse({ ok: false, error: error.message || "Failed to update subtitle settings." });
-      });
-    return true;
+    sendResponse({ ok: true, started: true });
+    checkExistingTranslation().catch((error) => {
+      console.error(error);
+    });
+    return false;
   }
 
   if (message?.type === "subtitle-refresh") {
-    loadTranslations({ forceRefresh: true })
-      .then((result) => sendResponse(result || { ok: true }))
-      .catch((error) => {
-        console.error(error);
-        sendResponse({ ok: false, error: error.message || "Failed to refresh translation." });
-      });
-    return true;
+    sendResponse({ ok: true, started: true });
+    loadTranslations({ forceRefresh: true }).catch((error) => {
+      console.error(error);
+    });
+    return false;
   }
 
   return false;

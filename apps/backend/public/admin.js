@@ -7,24 +7,25 @@ function setStatus(message) {
 }
 
 function providerTemplate(provider) {
+  const configured = provider.configured;
   return `
     <article class="provider-card" data-provider="${provider.provider}">
       <h2>${provider.provider}</h2>
       <div class="row">
         <label class="field">
           <span>Model</span>
-          <input name="model" value="${provider.model || ""}" />
+          <input name="model" value="${provider.model || ""}" readonly />
         </label>
         <label class="field">
           <span>API Key</span>
-          <input name="apiKey" type="password" value="${provider.apiKey || ""}" />
+          <input name="apiKey" type="text" value="${provider.apiKeyMasked || ""}" readonly />
         </label>
       </div>
       <label class="checkbox">
-        <input name="enabled" type="checkbox" ${provider.enabled ? "checked" : ""} />
-        <span>Enabled</span>
+        <input name="enabled" type="checkbox" ${provider.enabled ? "checked" : ""} disabled />
+        <span>${configured ? "Enabled" : "Not ready"}</span>
       </label>
-      <button type="button">Save ${provider.provider}</button>
+      <p class="status">Edit <code>apps/backend/.env</code> rồi restart backend để cập nhật.</p>
     </article>
   `;
 }
@@ -45,37 +46,6 @@ async function fetchProviders() {
 
   const data = await response.json();
   providerList.innerHTML = data.providers.map(providerTemplate).join("");
-
-  for (const button of providerList.querySelectorAll("button")) {
-    button.addEventListener("click", handleSave);
-  }
-}
-
-async function handleSave(event) {
-  const card = event.currentTarget.closest("[data-provider]");
-  const provider = card.dataset.provider;
-
-  const payload = {
-    model: card.querySelector('[name="model"]').value.trim(),
-    apiKey: card.querySelector('[name="apiKey"]').value.trim(),
-    enabled: card.querySelector('[name="enabled"]').checked
-  };
-
-  const response = await fetch(`/api/admin/providers/${provider}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-token": adminTokenInput.value.trim()
-    },
-    body: JSON.stringify(payload)
-  });
-
-  if (!response.ok) {
-    setStatus(`Failed to save ${provider}.`);
-    return;
-  }
-
-  setStatus(`Saved ${provider}.`);
 }
 
 adminTokenInput.addEventListener("change", () => {

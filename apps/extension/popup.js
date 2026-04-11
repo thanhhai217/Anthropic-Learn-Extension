@@ -1,4 +1,5 @@
 const DEFAULT_BACKEND_URL = "http://localhost:8787";
+const STATUS_STORAGE_KEY = "subtitleJobStatus";
 
 const backendUrlInput = document.getElementById("backendUrl");
 const providerSelect = document.getElementById("provider");
@@ -11,6 +12,14 @@ const statusNode = document.getElementById("status");
 function setStatus(message) {
   console.log("[subtitle:popup] status", message);
   statusNode.textContent = message;
+}
+
+function applyStoredStatus(status) {
+  if (!status?.message) {
+    return;
+  }
+
+  setStatus(status.message);
 }
 
 async function getActiveTabId() {
@@ -81,6 +90,11 @@ async function loadSettings() {
   if (data.provider) {
     providerSelect.value = data.provider;
   }
+
+  const statusData = await chrome.storage.local.get({
+    [STATUS_STORAGE_KEY]: null
+  });
+  applyStoredStatus(statusData[STATUS_STORAGE_KEY]);
 }
 
 async function saveSettings() {
@@ -96,7 +110,7 @@ async function saveSettings() {
   const result = await notifyActiveTab({ type: "subtitle-settings-updated" });
 
   if (result?.ok) {
-    setStatus("Saved. Subtitle settings applied.");
+    setStatus("Saved. Đang kiểm tra bản dịch sẵn có.");
     return;
   }
 
@@ -118,7 +132,7 @@ async function refreshTranslation() {
   const result = await notifyActiveTab({ type: "subtitle-refresh" });
 
   if (result?.ok) {
-    setStatus("Translation refreshed.");
+    setStatus("Refresh started in current tab.");
     return;
   }
 
@@ -131,4 +145,13 @@ backendUrlInput.addEventListener("change", async () => {
 
 saveButton.addEventListener("click", saveSettings);
 refreshButton.addEventListener("click", refreshTranslation);
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local" || !changes[STATUS_STORAGE_KEY]?.newValue) {
+    return;
+  }
+
+  applyStoredStatus(changes[STATUS_STORAGE_KEY].newValue);
+});
+
 loadSettings();

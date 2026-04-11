@@ -7,13 +7,14 @@ import {
   getProviderConfig,
   listProviderConfigs,
   readCache,
-  writeCache,
-  writeProviderConfig
+  writeCache
 } from "./storage.js";
 import { parseSrt, serializeCueKey } from "./srt.js";
 import { translateSrtFile } from "./translate.js";
 
-dotenv.config();
+dotenv.config({
+  path: new URL("../.env", import.meta.url).pathname
+});
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -40,12 +41,6 @@ app.use((req, _res, next) => {
   next();
 });
 
-const providerUpdateSchema = z.object({
-  model: z.string().min(1),
-  apiKey: z.string().min(1),
-  enabled: z.boolean().default(true)
-});
-
 const translateSchema = z.object({
   videoId: z.string().min(1).optional(),
   subtitleUrl: z.string().url(),
@@ -54,6 +49,17 @@ const translateSchema = z.object({
   provider: z.enum(["gemini", "openrouter"]).optional(),
   forceRefresh: z.boolean().optional().default(false)
 });
+
+function buildCacheKey({ videoId, subtitleUrl, sourceLang, targetLang, providerName, model }) {
+  return serializeCueKey({
+    videoId: videoId || null,
+    subtitleUrl,
+    sourceLang,
+    targetLang,
+    provider: providerName,
+    model
+  });
+}
 
 function requireAdmin(req, res, next) {
   if (!adminToken || req.header("x-admin-token") !== adminToken) {
@@ -65,27 +71,37 @@ function requireAdmin(req, res, next) {
 
 function pickDefaultProvider() {
   const configs = listProviderConfigs();
-  return configs.find((config) => config.enabled && config.apiKey)?.provider || null;
+  return configs.find((config) => config.enabled && config.apiKey && config.model)?.provider || null;
+}
+
+function mapPublicProvider(config) {
+  return {
+    provider: config.provider,
+    model: config.model,
+    enabled: Boolean(config.enabled && config.apiKey && config.model)
+  };
+}
+
+function mapAdminProvider(config) {
+  return {
+    provider: config.provider,
+    model: config.model,
+    enabled: Boolean(config.enabled),
+    apiKeyMasked: config.apiKeyMasked,
+    configured: Boolean(config.enabled && config.apiKey && config.model)
+  };
 }
 
 app.get("/health", (_req, res) => {
   res.json({
     ok: true,
-    providers: listProviderConfigs().map(({ provider, model, enabled }) => ({
-      provider,
-      model,
-      enabled
-    }))
+    providers: listProviderConfigs().map(mapPublicProvider)
   });
 });
 
 app.get("/api/providers", (_req, res) => {
   res.json({
-    providers: listProviderConfigs().map(({ provider, model, enabled }) => ({
-      provider,
-      model,
-      enabled
-    }))
+    providers: listProviderConfigs().map(mapPublicProvider)
   });
 });
 
@@ -95,24 +111,52 @@ app.get("/", (_req, res) => {
 
 app.get("/api/admin/providers", requireAdmin, (_req, res) => {
   res.json({
-    providers: listProviderConfigs()
+    providers: listProviderConfigs().map(mapAdminProvider)
   });
 });
 
-app.put("/api/admin/providers/:provider", requireAdmin, (req, res) => {
-  const provider = req.params.provider;
+app.post("/api/translate/subtitles/status", async (req, res) => {
+  try {
+    const parsed = translateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
 
-  if (!["gemini", "openrouter"].includes(provider)) {
-    return res.status(400).json({ error: "Unsupported provider" });
+    const { videoId, subtitleUrl, sourceLang, targetLang } = parsed.data;
+    const providerName = parsed.data.provider || pickDefaultProvider();
+
+    if (!providerName) {
+      return res.status(400).json({ error: "No enabled provider configured" });
+    }
+
+    const provider = getProviderConfig(providerName);
+    if (!provider?.enabled || !provider?.apiKey || !provider?.model) {
+      return res.status(400).json({ error: `Provider ${providerName} is not configured` });
+    }
+
+    const cacheKey = buildCacheKey({
+      videoId,
+      subtitleUrl,
+      sourceLang,
+      targetLang,
+      providerName,
+      model: provider.model
+    });
+    const cached = readCache(cacheKey);
+
+    return res.json({
+      exists: Boolean(cached),
+      cacheKey,
+      provider: providerName,
+      model: provider.model,
+      payload: cached
+    });
+  } catch (error) {
+    console.error("[translate:status:error]", error);
+    res.status(500).json({
+      error: error.message || "Failed to inspect translation cache"
+    });
   }
-
-  const parsed = providerUpdateSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
-  }
-
-  const updated = writeProviderConfig(provider, parsed.data);
-  res.json(updated);
 });
 
 app.post("/api/translate/subtitles", async (req, res) => {
@@ -138,12 +182,12 @@ app.post("/api/translate/subtitles", async (req, res) => {
       `[translate] provider=${providerName} model=${provider.model} videoId=${videoId || "n/a"} forceRefresh=${forceRefresh}`
     );
 
-    const cacheKey = serializeCueKey({
-      videoId: videoId || null,
+    const cacheKey = buildCacheKey({
+      videoId,
       subtitleUrl,
       sourceLang,
       targetLang,
-      provider: providerName,
+      providerName,
       model: provider.model
     });
 

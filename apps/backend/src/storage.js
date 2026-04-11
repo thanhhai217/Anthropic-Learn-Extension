@@ -2,31 +2,31 @@ import fs from "fs";
 import path from "path";
 
 const dataDir = path.resolve(process.cwd(), "apps/backend/data");
-const providerFile = path.join(dataDir, "providers.json");
 const translationDir = path.join(dataDir, "translations");
-
-const defaultProviders = {
-  gemini: {
-    provider: "gemini",
-    model: "gemini-2.5-flash",
-    apiKey: "",
-    enabled: false
-  },
-  openrouter: {
-    provider: "openrouter",
-    model: "google/gemini-2.5-flash-preview",
-    apiKey: "",
-    enabled: false
-  }
-};
 
 export function ensureDataFiles() {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(translationDir, { recursive: true });
+}
 
-  if (!fs.existsSync(providerFile)) {
-    fs.writeFileSync(providerFile, JSON.stringify(defaultProviders, null, 2));
+function readEnvFlag(value, fallback = false) {
+  if (value == null || value === "") {
+    return fallback;
   }
+
+  return ["1", "true", "yes", "on"].includes(String(value).trim().toLowerCase());
+}
+
+function maskApiKey(value) {
+  if (!value) {
+    return "";
+  }
+
+  if (value.length <= 8) {
+    return "*".repeat(value.length);
+  }
+
+  return `${value.slice(0, 4)}...${value.slice(-4)}`;
 }
 
 function readJson(filePath, fallback) {
@@ -42,24 +42,26 @@ function writeJson(filePath, value) {
 }
 
 export function listProviderConfigs() {
-  const providers = readJson(providerFile, defaultProviders);
-  return Object.values(providers);
+  return [
+    {
+      provider: "gemini",
+      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      apiKey: process.env.GEMINI_API_KEY || "",
+      apiKeyMasked: maskApiKey(process.env.GEMINI_API_KEY || ""),
+      enabled: readEnvFlag(process.env.GEMINI_ENABLED, false)
+    },
+    {
+      provider: "openrouter",
+      model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash-preview",
+      apiKey: process.env.OPENROUTER_API_KEY || "",
+      apiKeyMasked: maskApiKey(process.env.OPENROUTER_API_KEY || ""),
+      enabled: readEnvFlag(process.env.OPENROUTER_ENABLED, false)
+    }
+  ];
 }
 
 export function getProviderConfig(providerName) {
-  const providers = readJson(providerFile, defaultProviders);
-  return providers[providerName] || null;
-}
-
-export function writeProviderConfig(providerName, config) {
-  const providers = readJson(providerFile, defaultProviders);
-  providers[providerName] = {
-    provider: providerName,
-    ...providers[providerName],
-    ...config
-  };
-  writeJson(providerFile, providers);
-  return providers[providerName];
+  return listProviderConfigs().find((provider) => provider.provider === providerName) || null;
 }
 
 export function readCache(cacheKey) {
