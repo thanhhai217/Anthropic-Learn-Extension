@@ -1,37 +1,44 @@
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== "backend-fetch") {
-    return false;
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "backend-fetch") {
+    return;
   }
 
-  console.log("[subtitle:bg] fetch start", {
-    url: message.url,
-    options: message.options
-  });
-
-  fetch(message.url, message.options || {})
-    .then(async (response) => {
-      const text = await response.text();
-      console.log("[subtitle:bg] fetch done", {
-        url: message.url,
-        status: response.status,
-        text
-      });
-      sendResponse({
-        ok: true,
-        status: response.status,
-        text
-      });
-    })
-    .catch((error) => {
-      console.error("[subtitle:bg] fetch error", {
-        url: message.url,
-        error: error.message || "Backend fetch failed"
-      });
-      sendResponse({
+  port.onMessage.addListener((message) => {
+    if (message?.type !== "backend-fetch") {
+      port.postMessage({
         ok: false,
-        error: error.message || "Backend fetch failed"
+        error: "Unsupported message type"
       });
+      return;
+    }
+
+    console.log("[subtitle:bg] fetch start", {
+      url: message.url,
+      options: message.options
     });
 
-  return true;
+    fetch(message.url, message.options || {})
+      .then(async (response) => {
+        const text = await response.text();
+        console.log("[subtitle:bg] fetch done", {
+          url: message.url,
+          status: response.status
+        });
+        port.postMessage({
+          ok: true,
+          status: response.status,
+          text
+        });
+      })
+      .catch((error) => {
+        console.error("[subtitle:bg] fetch error", {
+          url: message.url,
+          error: error.message || "Backend fetch failed"
+        });
+        port.postMessage({
+          ok: false,
+          error: error.message || "Backend fetch failed"
+        });
+      });
+  });
 });

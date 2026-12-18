@@ -6,3 +6,23 @@ apps/backend/data/*.json
 apps/backend/data/translations
 apps/backend/apps/backend/data/*.json
 apps/backend/apps/backend/data/translations
+
+# Added by workspace sync safety rules
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.env.local
+.env.*.local
+*cookies*.json
+*cookies*.txt
+.auth/
+.chrome-profile/
+.playwright-profile/
+.playwright-cli/
+client_secret*.json
+token*.json
+credentials.json
+*.pem
+*.p12

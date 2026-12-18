@@ -19,6 +19,103 @@ function logDebug(label, payload) {
   console.log(`[subtitle:content] ${label}`, payload ?? "");
 }
 
+async function extensionFetch(url, options = {}) {
+  try {
+    const response = await fetch(url, options);
+    const text = await response.text();
+
+    return {
+      ok: true,
+      status: response.status,
+      text
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error.message || "Request failed"
+    };
+  }
+}
+
+function formatElapsed(elapsedMs = 0) {
+  const totalSeconds = Math.max(0, Math.round(elapsedMs / 1000));
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+function buildProgressMessage(progress) {
+  const completedCues = progress.completedCues || 0;
+  const totalCues = progress.totalCues || 0;
+  const percent = totalCues ? Math.min(100, Math.round((completedCues / totalCues) * 100)) : 0;
+  const completedSegments = progress.completedSegments || 0;
+  const totalSegments = progress.totalSegments || 0;
+  const elapsed = formatElapsed(progress.elapsedMs || 0);
+
+  return `Đang dịch... ${percent}% (${completedCues}/${totalCues} câu, ${completedSegments}/${totalSegments} đoạn, ${elapsed})`;
+}
+
+async function extensionFetchNdjson(url, options = {}, onEvent) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const text = await response.text();
+    return {
+      ok: false,
+      status: response.status,
+      text
+    };
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    return {
+      ok: false,
+      status: response.status,
+      text: text || "Streaming is not supported in this browser context."
+    };
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalEvent = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+
+    let newlineIndex = buffer.indexOf("\n");
+    while (newlineIndex !== -1) {
+      const line = buffer.slice(0, newlineIndex).trim();
+      buffer = buffer.slice(newlineIndex + 1);
+
+      if (line) {
+        const event = JSON.parse(line);
+        finalEvent = event;
+        await onEvent?.(event);
+      }
+
+      newlineIndex = buffer.indexOf("\n");
+    }
+
+    if (done) {
+      const trailingLine = buffer.trim();
+      if (trailingLine) {
+        const event = JSON.parse(trailingLine);
+        finalEvent = event;
+        await onEvent?.(event);
+      }
+      break;
+    }
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    event: finalEvent
+  };
+}
+
 function setControlPanelStatus(message, state = "info") {
   const statusNode = document.querySelector(`#${CONTROL_PANEL_ID} [data-role="status"]`);
   if (!statusNode) {
@@ -118,12 +215,8 @@ async function fetchEnglishSubtitleUrl() {
     throw new Error("JW playback.json not found");
   }
 
-  const backendResponse = await chrome.runtime.sendMessage({
-    type: "backend-fetch",
-    url: playbackUrl,
-    options: {
-      method: "GET"
-    }
+  const backendResponse = await extensionFetch(playbackUrl, {
+    method: "GET"
   });
 
   if (!backendResponse?.ok) {
@@ -261,12 +354,8 @@ function ensureOverlay(video) {
 }
 
 async function fetchEnabledProviders(backendUrl) {
-  const response = await chrome.runtime.sendMessage({
-    type: "backend-fetch",
-    url: `${backendUrl}/api/providers`,
-    options: {
-      method: "GET"
-    }
+  const response = await extensionFetch(`${backendUrl}/api/providers`, {
+    method: "GET"
   });
 
   if (!response?.ok) {
@@ -792,22 +881,18 @@ async function checkExistingTranslation() {
       return { ok: true, message: "Loaded translation from local cache." };
     }
 
-    const backendResponse = await chrome.runtime.sendMessage({
-      type: "backend-fetch",
-      url: `${backendUrl}/api/translate/subtitles/status`,
-      options: {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          videoId,
-          subtitleUrl,
-          sourceLang: "en",
-          targetLang: "vi",
-          provider: provider || undefined
-        })
-      }
+    const backendResponse = await extensionFetch(`${backendUrl}/api/translate/subtitles/status`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        videoId,
+        subtitleUrl,
+        sourceLang: "en",
+        targetLang: "vi",
+        provider: provider || undefined
+      })
     });
 
     if (!backendResponse?.ok) {
@@ -920,22 +1005,32 @@ async function loadTranslations({ forceRefresh = false } = {}) {
     }
 
     await publishStatus("Đang gửi subtitle tới backend để dịch...", "loading");
-    const backendResponse = await chrome.runtime.sendMessage({
-      type: "backend-fetch",
-      url: `${backendUrl}/api/translate/subtitles`,
-      options: {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          videoId,
-          subtitleUrl,
-          sourceLang: "en",
-          targetLang: "vi",
-          provider: provider || undefined,
-          forceRefresh
-        })
+    const backendResponse = await extensionFetchNdjson(`${backendUrl}/api/translate/subtitles/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        videoId,
+        subtitleUrl,
+        sourceLang: "en",
+        targetLang: "vi",
+        provider: provider || undefined,
+        forceRefresh
+      })
+    }, async (event) => {
+      if (event?.type === "started") {
+        await publishStatus(`Đã bắt đầu dịch... (${formatElapsed(event.elapsedMs || 0)})`, "loading");
+        return;
+      }
+
+      if (event?.type === "progress") {
+        await publishStatus(buildProgressMessage(event), "loading");
+        return;
+      }
+
+      if (event?.type === "error") {
+        throw new Error(event.error || "Translation failed.");
       }
     });
 
@@ -943,36 +1038,34 @@ async function loadTranslations({ forceRefresh = false } = {}) {
       throw new Error(backendResponse?.error || "Failed to reach backend.");
     }
 
-    let payload;
-    try {
-      payload = JSON.parse(backendResponse.text || "{}");
-    } catch (_error) {
-      throw new Error("Backend returned invalid JSON.");
+    const finalEvent = backendResponse.event;
+    if (!finalEvent) {
+      throw new Error("Backend stream ended without a final response.");
     }
 
-    if (backendResponse.status < 200 || backendResponse.status >= 300) {
-      const detail = payload?.error ? ` - ${payload.error}` : "";
-      throw new Error(`Backend error: ${backendResponse.status}${detail}`);
+    if (finalEvent.type === "error") {
+      throw new Error(finalEvent.error || "Translation failed.");
     }
 
+    const payload = finalEvent.payload;
     logDebug("loadTranslations:backend-success", {
       status: backendResponse.status,
       cues: payload.cues?.length || 0,
       provider: payload.provider,
       model: payload.model,
-      cached: payload.cached
+      cached: finalEvent.cached
     });
     await writeLocalCacheEntry(localCacheKey, payload);
     applyTranslationPayload(payload, video);
 
-    const successMessage = payload.cached
-      ? "Đã tải bản dịch từ cache backend."
-      : "Đã dịch xong subtitle.";
+    const successMessage = finalEvent.cached
+      ? `Đã tải bản dịch từ cache backend. (${formatElapsed(finalEvent.elapsedMs || 0)})`
+      : `Đã dịch xong subtitle. (${formatElapsed(finalEvent.elapsedMs || 0)})`;
     await publishStatus(successMessage, "success");
 
     return {
       ok: true,
-      message: payload.cached ? "Loaded translation from backend cache." : "Translation completed."
+      message: finalEvent.cached ? "Loaded translation from backend cache." : "Translation completed."
     };
   } catch (error) {
     await publishStatus(error.message || "Translation failed.", "error");

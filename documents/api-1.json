@@ -1,0 +1,2656 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ShopAIKey API",
+    "description": "API documentation cho ShopAIKey",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.shopaikey.com",
+      "description": "Production"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Models",
+      "description": "Danh sách models và pricing"
+    },
+    {
+      "name": "Usage",
+      "description": "Kiểm tra balance và lịch sử"
+    },
+    {
+      "name": "User",
+      "description": "API dành cho đại lý"
+    },
+    {
+      "name": "Proxy - Anthropic",
+      "description": "Anthropic API"
+    },
+    {
+      "name": "Proxy - OpenAI",
+      "description": "OpenAI API"
+    },
+    {
+      "name": "Proxy - Gemini",
+      "description": "Google Gemini API"
+    },
+    {
+      "name": "Google Image",
+      "description": "Google Image Generation"
+    },
+    {
+      "name": "Google Video",
+      "description": "Google Video (Veo)"
+    },
+    {
+      "name": "Kling Image",
+      "description": "Kling Image Generation"
+    },
+    {
+      "name": "Kling Video",
+      "description": "Kling Video Generation"
+    },
+    {
+      "name": "Minimax Video",
+      "description": "Minimax Hailuo Video"
+    },
+    {
+      "name": "Minimax Audio",
+      "description": "Minimax Text-to-Audio"
+    },
+    {
+      "name": "Vidu",
+      "description": "Vidu Video Generation"
+    },
+    {
+      "name": "Upload",
+      "description": "Upload ảnh"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "ApiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
+      },
+      "SecretKeyAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Secret key (Bearer hoặc x-secret-key)"
+      }
+    }
+  },
+  "paths": {
+    "/models": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "Lấy danh sách models",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cheap",
+                "claude_code"
+              ],
+              "default": "cheap"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "renamed": {
+                            "type": "string"
+                          },
+                          "input": {
+                            "type": "number"
+                          },
+                          "completion": {
+                            "type": "number"
+                          },
+                          "price": {
+                            "type": "number"
+                          },
+                          "quotaType": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Kiểm tra balance/usage của API key",
+        "security": [
+          {
+            "ApiKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "apiKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "API key (thay thế cho header)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thông tin usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "number"
+                    },
+                    "used": {
+                      "type": "number"
+                    },
+                    "balance": {
+                      "type": "number"
+                    },
+                    "remaining": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu API key"
+          },
+          "404": {
+            "description": "Key không tồn tại"
+          }
+        }
+      }
+    },
+    "/usage/histories": {
+      "post": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Lấy lịch sử sử dụng",
+        "description": "Mặc định 3 ngày gần nhất. Dùng from/to để tuỳ chỉnh khoảng thời gian.",
+        "security": [
+          {
+            "ApiKeyHeader": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "page_size": {
+                    "type": "integer",
+                    "default": 10
+                  },
+                  "from": {
+                    "type": "string",
+                    "description": "Ngày bắt đầu (YYYY-MM-DD)"
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Ngày kết thúc (YYYY-MM-DD)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lịch sử sử dụng",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "completion_tokens": {
+                                "type": "integer"
+                              },
+                              "prompt_tokens": {
+                                "type": "integer"
+                              },
+                              "cost": {
+                                "type": "number"
+                              },
+                              "model_name": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "object",
+                                "properties": {
+                                  "cache_tokens": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "created_at": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Lấy thông tin user",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thông tin user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "credit": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc sai secret key"
+          }
+        }
+      }
+    },
+    "/user/keys": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Danh sách keys của user",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cheap",
+                "claude_code"
+              ]
+            },
+            "description": "Lọc theo loại key"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "disabled"
+              ]
+            },
+            "description": "Lọc theo trạng thái"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "balance": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Tạo API key mới",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "description": "Số credit (USD)"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Tên key (tuỳ chọn)"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "cheap",
+                      "claude_code"
+                    ],
+                    "default": "cheap",
+                    "description": "Loại key"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Key đã tạo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "balance": {
+                      "type": "number"
+                    },
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Số tiền không hợp lệ hoặc không đủ tiền"
+          }
+        }
+      }
+    },
+    "/user/keys/{keyId}": {
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Xoá key và hoàn tiền",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Số credit được hoàn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "refunded": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/keys/{keyId}/topup": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Nạp thêm tiền cho key",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Balance sau khi nạp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "balance": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/keys/{keyId}/deduct": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Trừ tiền của key, hoàn về đại lý",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Balance sau khi trừ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keyBalance": {
+                      "type": "number"
+                    },
+                    "userCredit": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/topup": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Tạo đơn nạp tiền (chuyển khoản)",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amountVnd"
+                ],
+                "properties": {
+                  "amountVnd": {
+                    "type": "integer",
+                    "minimum": 500000,
+                    "description": "Số tiền VND (tối thiểu 500.000, bội số 1.000)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thông tin đơn nạp và QR code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": {
+                      "type": "integer"
+                    },
+                    "transferContent": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "priceVnd": {
+                      "type": "integer"
+                    },
+                    "qrUrl": {
+                      "type": "string"
+                    },
+                    "bankInfo": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/topup/{orderId}": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Kiểm tra trạng thái đơn nạp tiền",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trạng thái đơn nạp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": {
+                      "type": "integer"
+                    },
+                    "transferContent": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "priceVnd": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/topup-history": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Lịch sử nạp tiền",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách đơn nạp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/domain": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Lấy thông tin custom domain",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thông tin domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ssl": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Thêm/cập nhật custom domain",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "domain"
+                ],
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Domain đã cập nhật",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "type": "string"
+                    },
+                    "ssl": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Xoá custom domain",
+        "security": [
+          {
+            "SecretKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "tags": [
+          "Proxy - Anthropic"
+        ],
+        "summary": "Anthropic Messages API",
+        "description": "Proxy tới Anthropic Messages API. Hỗ trợ streaming (stream: true).",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "ApiKeyHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages",
+                  "max_tokens"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "claude-sonnet-4-20250514"
+                  },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "max_tokens": {
+                    "type": "integer",
+                    "example": 1024
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "system": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anthropic response"
+          }
+        }
+      }
+    },
+    "/v1/messages/count_tokens": {
+      "post": {
+        "tags": [
+          "Proxy - Anthropic"
+        ],
+        "summary": "Đếm tokens (ước lượng local)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "system": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token count"
+          }
+        }
+      }
+    },
+    "/v1/responses": {
+      "post": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "OpenAI Responses API",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Responses API response"
+          }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "OpenAI Chat Completions API",
+        "description": "Proxy tới OpenAI Chat Completions. Hỗ trợ streaming.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "gpt-4o"
+                  },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "temperature": {
+                    "type": "number"
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OpenAI response"
+          }
+        }
+      }
+    },
+    "/v1/embeddings": {
+      "post": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "OpenAI Embeddings API",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "input"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "text-embedding-3-small"
+                  },
+                  "input": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Embeddings response"
+          }
+        }
+      }
+    },
+    "/v1/audio/transcriptions": {
+      "post": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "Audio Transcriptions API",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transcription result"
+          }
+        }
+      }
+    },
+    "/v1/audio/speech": {
+      "post": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "Audio Speech (TTS) API",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "input",
+                  "voice"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "tts-1"
+                  },
+                  "input": {
+                    "type": "string"
+                  },
+                  "voice": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Audio binary response"
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "Proxy - OpenAI"
+        ],
+        "summary": "OpenAI Models API",
+        "description": "Lấy danh sách models có sẵn",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "example": "gpt-4o"
+                          },
+                          "object": {
+                            "type": "string",
+                            "example": "model"
+                          },
+                          "created": {
+                            "type": "integer"
+                          },
+                          "owned_by": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1beta/models/{model}": {
+      "post": {
+        "tags": [
+          "Proxy - Gemini"
+        ],
+        "summary": "Google Gemini API",
+        "description": "Proxy tới Gemini generateContent / streamGenerateContent",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "gemini-2.5-flash:generateContent"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gemini response"
+          }
+        }
+      }
+    },
+    "/google/image/generations": {
+      "post": {
+        "tags": [
+          "Google Image"
+        ],
+        "summary": "Tạo ảnh bằng Google Gemini",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "prompt"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "nano-banana",
+                      "nano-banana-2",
+                      "nano-banana-pro"
+                    ]
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "png",
+                      "jpeg"
+                    ],
+                    "default": "png"
+                  },
+                  "size": {
+                    "type": "string",
+                    "enum": [
+                      "1:1",
+                      "2:3",
+                      "3:2",
+                      "3:4",
+                      "4:3",
+                      "4:5",
+                      "5:4",
+                      "9:16",
+                      "16:9",
+                      "21:9"
+                    ],
+                    "default": "1:1"
+                  },
+                  "imageSize": {
+                    "type": "string",
+                    "enum": [
+                      "0.5K",
+                      "1K",
+                      "2K",
+                      "4K"
+                    ],
+                    "description": "Kích thước ảnh. Dùng cho nano-banana-2 (0.5K, 1K, 2K, 4K) và nano-banana-pro (1K, 2K, 4K). Mặc định 2K."
+                  },
+                  "response_format": {
+                    "type": "string",
+                    "enum": [
+                      "url",
+                      "b64_json"
+                    ],
+                    "default": "url"
+                  },
+                  "image_urls": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Danh sách ảnh tham chiếu. Hỗ trợ: (1) URL HTTP(S), (2) URL CDN nội bộ, (3) data URL base64 (vd: 'data:image/png;base64,iVBOR...'). Tối đa 3 ảnh với nano-banana, 5 ảnh với nano-banana-2 và nano-banana-pro."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ảnh đã tạo (OpenAI format)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/google/video/generations": {
+      "post": {
+        "tags": [
+          "Google Video"
+        ],
+        "summary": "Tạo video bằng Google Veo",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "veo2-fast",
+                      "veo2",
+                      "veo2-pro",
+                      "veo3-fast",
+                      "veo3",
+                      "veo3-pro",
+                      "veo3.1-fast",
+                      "veo3.1",
+                      "veo3.1-pro"
+                    ],
+                    "default": "veo2-fast"
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "enhance_prompt": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "enable_upsample": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "default": "16:9"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/google/video/generations/{taskId}": {
+      "get": {
+        "tags": [
+          "Google Video"
+        ],
+        "summary": "Query trạng thái video task",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task status và kết quả"
+          }
+        }
+      }
+    },
+    "/kling/v1/images/generations": {
+      "post": {
+        "tags": [
+          "Kling Image"
+        ],
+        "summary": "Tạo ảnh bằng Kling",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "model_name": {
+                    "type": "string",
+                    "enum": [
+                      "kling-v1",
+                      "kling-v1-5",
+                      "kling-v1-6"
+                    ],
+                    "default": "kling-v1"
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "enum": [
+                      "16:9",
+                      "9:16",
+                      "1:1",
+                      "4:3",
+                      "3:4",
+                      "3:2",
+                      "2:3"
+                    ],
+                    "default": "16:9"
+                  },
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9,
+                    "default": 1
+                  },
+                  "negative_prompt": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "image": {
+                    "type": "string",
+                    "description": "Base64 hoặc URL ảnh"
+                  },
+                  "image_fidelity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "callback_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/kling/v1/videos/text2video": {
+      "post": {
+        "tags": [
+          "Kling Video"
+        ],
+        "summary": "Text to Video",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "model_name": {
+                    "type": "string",
+                    "enum": [
+                      "kling-v1",
+                      "kling-v1-5",
+                      "kling-v1-6"
+                    ],
+                    "default": "kling-v1"
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "enum": [
+                      "16:9",
+                      "9:16",
+                      "1:1"
+                    ],
+                    "default": "16:9"
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "enum": [
+                      5,
+                      10
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "std",
+                      "pro"
+                    ]
+                  },
+                  "negative_prompt": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "cfg_scale": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "camera_control": {
+                    "type": "object"
+                  },
+                  "callback_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/kling/v1/videos/image2video": {
+      "post": {
+        "tags": [
+          "Kling Video"
+        ],
+        "summary": "Image to Video",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string"
+                  },
+                  "model_name": {
+                    "type": "string",
+                    "enum": [
+                      "kling-v1",
+                      "kling-v1-5",
+                      "kling-v1-6"
+                    ],
+                    "default": "kling-v1"
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "enum": [
+                      5,
+                      10
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "std",
+                      "pro"
+                    ]
+                  },
+                  "negative_prompt": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "cfg_scale": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "image_tail": {
+                    "type": "string"
+                  },
+                  "callback_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/kling/v1/videos/motion-control": {
+      "post": {
+        "tags": [
+          "Kling Video"
+        ],
+        "summary": "Motion Control",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image_url",
+                  "video_url",
+                  "character_orientation",
+                  "mode"
+                ],
+                "properties": {
+                  "image_url": {
+                    "type": "string"
+                  },
+                  "video_url": {
+                    "type": "string"
+                  },
+                  "character_orientation": {
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "std",
+                      "pro"
+                    ]
+                  },
+                  "keep_original_sound": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ]
+                  },
+                  "callback_url": {
+                    "type": "string"
+                  },
+                  "external_task_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/kling/v1/{action}/{action2}/{task_id}": {
+      "get": {
+        "tags": [
+          "Kling Image",
+          "Kling Video"
+        ],
+        "summary": "Query trạng thái task",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "images",
+                "videos"
+              ]
+            }
+          },
+          {
+            "name": "action2",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "generations, kolors-virtual-try-on, text2video, image2video, lip-sync, motion-control"
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task status và kết quả"
+          }
+        }
+      }
+    },
+    "/minimax/v1/video_generation": {
+      "post": {
+        "tags": [
+          "Minimax Video"
+        ],
+        "summary": "Tạo video bằng MiniMax Hailuo",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "MiniMax-Hailuo-02"
+                    ],
+                    "default": "MiniMax-Hailuo-02"
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "enum": [
+                      6,
+                      10
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task info"
+          }
+        }
+      }
+    },
+    "/minimax/v1/t2a_v2": {
+      "post": {
+        "tags": [
+          "Minimax Audio"
+        ],
+        "summary": "Text-to-Audio v2 (Hỗ trợ streaming)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "text"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "speech-2.8-hd",
+                    "description": "Model ID"
+                  },
+                  "text": {
+                    "type": "string",
+                    "example": "Hello, how are you today?",
+                    "description": "Nội dung text cần chuyển thành audio"
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Bật streaming response (Server-Sent Events)"
+                  },
+                  "voice_setting": {
+                    "type": "object",
+                    "properties": {
+                      "voice_id": {
+                        "type": "string",
+                        "example": "male-qn-qingse"
+                      },
+                      "speed": {
+                        "type": "number",
+                        "default": 1
+                      },
+                      "vol": {
+                        "type": "number",
+                        "default": 1
+                      },
+                      "pitch": {
+                        "type": "number",
+                        "default": 0
+                      },
+                      "emotion": {
+                        "type": "string",
+                        "example": "happy"
+                      }
+                    }
+                  },
+                  "pronunciation_dict": {
+                    "type": "object",
+                    "properties": {
+                      "tone": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "example": [
+                          "处理/(chu3)(li3)"
+                        ]
+                      }
+                    }
+                  },
+                  "audio_setting": {
+                    "type": "object",
+                    "properties": {
+                      "sample_rate": {
+                        "type": "integer",
+                        "default": 32000
+                      },
+                      "bitrate": {
+                        "type": "integer",
+                        "default": 128000
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "mp3",
+                          "wav",
+                          "pcm",
+                          "flac"
+                        ],
+                        "default": "mp3"
+                      },
+                      "channel": {
+                        "type": "integer",
+                        "default": 1
+                      }
+                    }
+                  },
+                  "subtitle_enable": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Audio data (JSON hoặc SSE stream tùy theo tham số stream)"
+          }
+        }
+      }
+    },
+    "/minimax/v1/t2a_async_v2": {
+      "post": {
+        "tags": [
+          "Minimax Audio"
+        ],
+        "summary": "Text-to-Audio v2 Async (Bất đồng bộ)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "text"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "example": "speech-2.8-hd"
+                  },
+                  "text": {
+                    "type": "string",
+                    "example": "Hello, how are you today?"
+                  },
+                  "voice_setting": {
+                    "type": "object",
+                    "properties": {
+                      "voice_id": {
+                        "type": "string",
+                        "example": "male-qn-qingse"
+                      },
+                      "speed": {
+                        "type": "number",
+                        "default": 1
+                      },
+                      "vol": {
+                        "type": "number",
+                        "default": 1
+                      },
+                      "pitch": {
+                        "type": "number",
+                        "default": 0
+                      },
+                      "emotion": {
+                        "type": "string",
+                        "example": "happy"
+                      }
+                    }
+                  },
+                  "pronunciation_dict": {
+                    "type": "object",
+                    "properties": {
+                      "tone": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "audio_setting": {
+                    "type": "object",
+                    "properties": {
+                      "sample_rate": {
+                        "type": "integer",
+                        "default": 32000
+                      },
+                      "bitrate": {
+                        "type": "integer",
+                        "default": 128000
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "mp3",
+                          "wav",
+                          "pcm",
+                          "flac"
+                        ],
+                        "default": "mp3"
+                      },
+                      "channel": {
+                        "type": "integer",
+                        "default": 1
+                      }
+                    }
+                  },
+                  "subtitle_enable": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task ID để query trạng thái"
+          }
+        }
+      }
+    },
+    "/minimax/v1/query/t2a_async_query_v2": {
+      "get": {
+        "tags": [
+          "Minimax Audio"
+        ],
+        "summary": "Query trạng thái task T2A async",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Task ID từ t2a_async_v2"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trạng thái task và kết quả audio"
+          }
+        }
+      }
+    },
+    "/minimax/v1/files/retrieve": {
+      "get": {
+        "tags": [
+          "Minimax Audio"
+        ],
+        "summary": "Lấy thông tin file",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "File ID cần lấy thông tin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thông tin file"
+          }
+        }
+      }
+    },
+    "/vidu/v1/videos/text2video": {
+      "post": {
+        "tags": [
+          "Vidu"
+        ],
+        "summary": "Tạo video từ text prompt",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt",
+                  "model"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "Mô tả video (tối đa 2000 ký tự)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model: viduq3-turbo, viduq3-pro, viduq2, viduq1"
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "description": "Tỷ lệ: 16:9, 9:16, 3:4, 4:3, 1:1"
+                  },
+                  "duration": {
+                    "type": "string",
+                    "description": "Thời lượng video (giây)"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "description": "Độ phân giải: 540p, 720p, 1080p"
+                  },
+                  "style": {
+                    "type": "string",
+                    "description": "Phong cách: general, anime"
+                  },
+                  "movement_amplitude": {
+                    "type": "string",
+                    "description": "Biên độ chuyển động: auto, small, medium, large"
+                  },
+                  "bgm": {
+                    "type": "string",
+                    "description": "Thêm nhạc nền: true, false"
+                  },
+                  "watermark": {
+                    "type": "string",
+                    "description": "Thêm watermark: true, false"
+                  },
+                  "wm_position": {
+                    "type": "string",
+                    "description": "Vị trí watermark: 1, 2, 3, 4"
+                  },
+                  "wm_url": {
+                    "type": "string",
+                    "description": "URL watermark tùy chỉnh"
+                  },
+                  "seed": {
+                    "type": "string",
+                    "description": "Random seed"
+                  },
+                  "off_peak": {
+                    "type": "string",
+                    "description": "Chế độ off-peak: true, false"
+                  },
+                  "callback_url": {
+                    "type": "string",
+                    "description": "URL callback khi hoàn thành"
+                  },
+                  "meta_data": {
+                    "type": "string",
+                    "description": "Metadata JSON"
+                  },
+                  "payload": {
+                    "type": "string",
+                    "description": "Dữ liệu truyền qua"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tạo video thành công"
+          },
+          "400": {
+            "description": "Request không hợp lệ"
+          },
+          "401": {
+            "description": "Thiếu API key"
+          }
+        }
+      }
+    },
+    "/vidu/v1/videos/img2video": {
+      "post": {
+        "tags": [
+          "Vidu"
+        ],
+        "summary": "Tạo video từ ảnh",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt",
+                  "model",
+                  "images"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "Mô tả video"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model"
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Mảng URL hoặc base64 ảnh"
+                  },
+                  "audio": {
+                    "type": "string",
+                    "description": "Sử dụng audio: true, false"
+                  },
+                  "duration": {
+                    "type": "string",
+                    "description": "Thời lượng video"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "description": "Độ phân giải"
+                  },
+                  "voice_id": {
+                    "type": "string",
+                    "description": "ID giọng nói"
+                  },
+                  "is_rec": {
+                    "type": "string",
+                    "description": "Sử dụng prompt gợi ý: true, false"
+                  },
+                  "movement_amplitude": {
+                    "type": "string",
+                    "description": "Biên độ chuyển động"
+                  },
+                  "watermark": {
+                    "type": "string",
+                    "description": "Thêm watermark"
+                  },
+                  "callback_url": {
+                    "type": "string",
+                    "description": "URL callback"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tạo video thành công"
+          },
+          "400": {
+            "description": "Request không hợp lệ"
+          },
+          "401": {
+            "description": "Thiếu API key"
+          }
+        }
+      }
+    },
+    "/vidu/v1/videos/reference2image": {
+      "post": {
+        "tags": [
+          "Vidu"
+        ],
+        "summary": "Tạo ảnh từ ảnh tham chiếu",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prompt",
+                  "model"
+                ],
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "Mô tả ảnh"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model: viduq2, viduq1"
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Mảng ảnh tham chiếu (0-7 ảnh)"
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "description": "Tỷ lệ ảnh"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "description": "Độ phân giải: 1080p, 2K, 4K"
+                  },
+                  "seed": {
+                    "type": "string",
+                    "description": "Random seed"
+                  },
+                  "callback_url": {
+                    "type": "string",
+                    "description": "URL callback"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tạo ảnh thành công"
+          },
+          "400": {
+            "description": "Request không hợp lệ"
+          },
+          "401": {
+            "description": "Thiếu API key"
+          }
+        }
+      }
+    },
+    "/vidu/v1/tasks/{id}/creations": {
+      "get": {
+        "tags": [
+          "Vidu"
+        ],
+        "summary": "Query creations của task",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID của task"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query thành công"
+          },
+          "400": {
+            "description": "Request không hợp lệ"
+          },
+          "401": {
+            "description": "Thiếu API key"
+          }
+        }
+      }
+    },
+    "/vidu/v1/{task_id}": {
+      "get": {
+        "tags": [
+          "Vidu"
+        ],
+        "summary": "Query trạng thái task",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID của task"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query thành công"
+          },
+          "400": {
+            "description": "Task ID không hợp lệ"
+          },
+          "401": {
+            "description": "Thiếu API key"
+          }
+        }
+      }
+    },
+    "/upload/images": {
+      "post": {
+        "tags": [
+          "Upload"
+        ],
+        "summary": "Upload ảnh lên S3",
+        "description": "Chỉ chấp nhận từ origin shopaikey.com",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "URL ảnh đã upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin không được phép"
+          }
+        }
+      }
+    }
+  }
+}

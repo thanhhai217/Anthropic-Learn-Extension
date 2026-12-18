@@ -6,10 +6,12 @@ function logDebug(...args) {
   }
 }
 
-const MAX_SEGMENT_CUES = 8;
-const MAX_SEGMENT_CHARS = 220;
-const MIN_SEGMENT_CHARS = 60;
-const PAUSE_BREAK_SECONDS = 0.5;
+const MAX_SEGMENT_CUES = 12;
+const MAX_SEGMENT_CHARS = 360;
+const MIN_SEGMENT_CHARS = 120;
+const PAUSE_BREAK_SECONDS = 0.8;
+const TRANSLATE_CONCURRENCY = Math.max(1, Number(process.env.TRANSLATE_CONCURRENCY || 3));
+const PROVIDER_TIMEOUT_MS = Math.max(1000, Number(process.env.PROVIDER_TIMEOUT_MS || 90000));
 const BAD_BREAK_WORDS = new Set([
   "a",
   "an",
@@ -137,13 +139,47 @@ function buildSegmentPrompt({ segmentText, sourceLang, targetLang }) {
   ].join("\n");
 }
 
+function providerRequestTimeoutMessage(provider) {
+  return `${provider.provider} request timed out after ${Math.round(PROVIDER_TIMEOUT_MS / 1000)}s`;
+}
+
+async function fetchWithTimeout(url, options, provider) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort(providerRequestTimeoutMessage(provider));
+  }, PROVIDER_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error(providerRequestTimeoutMessage(provider));
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function getEffectiveConcurrency(provider) {
+  const model = String(provider?.model || "").toLowerCase();
+  if (model.includes(":free") || model.includes("/free") || model.endsWith("free")) {
+    return 1;
+  }
+
+  return TRANSLATE_CONCURRENCY;
+}
+
 async function translateWithGemini({ prompt, provider }) {
   logDebug("[provider:gemini] request", {
     model: provider.model,
     promptPreview: prompt.slice(0, 1200)
   });
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/v1beta/models/${provider.model}:generateContent?key=${encodeURIComponent(provider.apiKey)}`,
     {
       method: "POST",
@@ -160,7 +196,8 @@ async function translateWithGemini({ prompt, provider }) {
           temperature: 0.2
         }
       })
-    }
+    },
+    provider
   );
 
   if (!response.ok) {
@@ -194,24 +231,28 @@ async function translateWithOpenRouter({ prompt, provider }) {
     title: process.env.OPENROUTER_APP_TITLE || null
   });
 
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: provider.model,
-      temperature: 0.2,
-      messages: [
-        {
-          role: "system",
-          content: "You are a subtitle translator. Return plain translated text only."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ]
-    })
-  });
+  const response = await fetchWithTimeout(
+    "https://openrouter.ai/api/v1/chat/completions",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0.2,
+        messages: [
+          {
+            role: "system",
+            content: "You are a subtitle translator. Return plain translated text only."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ]
+      })
+    },
+    provider
+  );
 
   if (!response.ok) {
     throw new Error(`OpenRouter request failed: ${response.status} ${await response.text()}`);
@@ -223,11 +264,59 @@ async function translateWithOpenRouter({ prompt, provider }) {
   return text;
 }
 
+async function translateWithShopAIKey({ prompt, provider }) {
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${provider.apiKey}`
+  };
+
+  logDebug("[provider:shopaikey] request", {
+    model: provider.model,
+    promptPreview: prompt.slice(0, 1200)
+  });
+
+  const response = await fetchWithTimeout(
+    "https://api.shopaikey.com/v1/chat/completions",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0.2,
+        messages: [
+          {
+            role: "system",
+            content: "You are a subtitle translator. Return plain translated text only."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ]
+      })
+    },
+    provider
+  );
+
+  if (!response.ok) {
+    throw new Error(`ShopAIKey request failed: ${response.status} ${await response.text()}`);
+  }
+
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content || "";
+  logDebug("[provider:shopaikey] raw response preview", text.slice(0, 1200));
+  return text;
+}
+
 async function callProvider({ prompt, provider }) {
-  const raw =
-    provider.provider === "gemini"
-      ? await translateWithGemini({ prompt, provider })
-      : await translateWithOpenRouter({ prompt, provider });
+  let raw;
+  if (provider.provider === "gemini") {
+    raw = await translateWithGemini({ prompt, provider });
+  } else if (provider.provider === "shopaikey") {
+    raw = await translateWithShopAIKey({ prompt, provider });
+  } else {
+    raw = await translateWithOpenRouter({ prompt, provider });
+  }
 
   const normalized = normalizeResponseText(raw);
   if (!normalized) {
@@ -367,18 +456,52 @@ export async function translateSrtFile({
   onProgress
 }) {
   const segments = buildSegments(cues);
-  const translatedCues = [];
+  const effectiveConcurrency = Math.min(getEffectiveConcurrency(provider), segments.length || 1);
+  logDebug("[translate] execution-plan", {
+    segmentCount: segments.length,
+    concurrency: effectiveConcurrency,
+    maxSegmentCues: MAX_SEGMENT_CUES,
+    maxSegmentChars: MAX_SEGMENT_CHARS,
+    providerTimeoutMs: PROVIDER_TIMEOUT_MS,
+    model: provider.model
+  });
 
-  for (const segmentCues of segments) {
-    const translatedSegment = await translateSegment({
-      segmentCues,
-      sourceLang,
-      targetLang,
-      provider
-    });
+  const translatedSegments = new Array(segments.length);
+  let nextIndex = 0;
+  let completedSegments = 0;
+  let completedCues = 0;
 
+  async function runWorker() {
+    while (nextIndex < segments.length) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+
+      translatedSegments[currentIndex] = await translateSegment({
+        segmentCues: segments[currentIndex],
+        sourceLang,
+        targetLang,
+        provider
+      });
+
+      completedSegments += 1;
+      completedCues += translatedSegments[currentIndex].length;
+      onProgress?.({
+        type: "segment-complete",
+        segmentIndex: currentIndex,
+        totalSegments: segments.length,
+        completedSegments,
+        completedCues,
+        totalCues: cues.length,
+        segmentSize: translatedSegments[currentIndex].length
+      });
+    }
+  }
+
+  const workerCount = effectiveConcurrency;
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+  return translatedSegments.flatMap((translatedSegment) => {
     translatedSegment.forEach((cue, indexInBatch) => {
-      translatedCues.push(cue);
       onProgress?.({
         cue,
         translatedText: cue.translatedText,
@@ -386,7 +509,7 @@ export async function translateSrtFile({
         batchSize: translatedSegment.length
       });
     });
-  }
 
-  return translatedCues;
+    return translatedSegment;
+  });
 }

@@ -56,6 +56,13 @@ export function listProviderConfigs() {
       apiKey: process.env.OPENROUTER_API_KEY || "",
       apiKeyMasked: maskApiKey(process.env.OPENROUTER_API_KEY || ""),
       enabled: readEnvFlag(process.env.OPENROUTER_ENABLED, false)
+    },
+    {
+      provider: "shopaikey",
+      model: process.env.SHOPAIKEY_MODEL || "",
+      apiKey: process.env.SHOPAIKEY_API_KEY || "",
+      apiKeyMasked: maskApiKey(process.env.SHOPAIKEY_API_KEY || ""),
+      enabled: readEnvFlag(process.env.SHOPAIKEY_ENABLED, false)
     }
   ];
 }
